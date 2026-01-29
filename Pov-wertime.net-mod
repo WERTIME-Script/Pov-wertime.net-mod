@@ -1,0 +1,155 @@
+-- WERTIME-POV
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local BASE_FOV = camera.FieldOfView
+local POV = 0
+
+local MAX_FOV_ADD = 120
+local MAX_EFFECT_POV = 250
+local CURSOR_STRENGTH = 0.016
+local SMOOTH = 0.12
+
+local currentOffset = Vector3.zero
+local UI_FOCUSED = false
+local DRAGGING = false
+local ACTIVE_INPUT = nil
+
+local function ApplyFOV()
+	camera.FieldOfView = BASE_FOV + math.clamp(POV, 0, MAX_FOV_ADD)
+end
+
+RunService.RenderStepped:Connect(function()
+	if UI_FOCUSED or DRAGGING or POV <= 120 then
+		currentOffset = currentOffset:Lerp(Vector3.zero, 0.15)
+		return
+	end
+
+	local effectivePOV = math.clamp(POV, 120, MAX_EFFECT_POV)
+	local factor = (effectivePOV - 120) / (MAX_EFFECT_POV - 120)
+
+	local view = camera.ViewportSize
+	local pos = UIS:GetMouseLocation()
+
+	local dx = (pos.X - view.X/2) / view.X
+	local dy = (pos.Y - view.Y/2) / view.Y
+
+	local target = Vector3.new(
+		dx * CURSOR_STRENGTH * factor,
+		-dy * CURSOR_STRENGTH * factor,
+		0
+	)
+
+	currentOffset = currentOffset:Lerp(target, SMOOTH)
+	camera.CFrame = camera.CFrame * CFrame.new(currentOffset)
+end)
+
+local gui = Instance.new("ScreenGui")
+gui.ResetOnSpawn = false
+gui.Parent = player.PlayerGui
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.fromScale(0.26, 0.22)
+frame.Position = UDim2.fromScale(0.05, 0.35)
+frame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+frame.BorderSizePixel = 0
+frame.Active = true
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0,16)
+
+local header = Instance.new("TextLabel", frame)
+header.Size = UDim2.fromScale(1,0.3)
+header.BackgroundColor3 = Color3.fromRGB(30,30,30)
+header.Text = "WERTIME-POV"
+header.TextColor3 = Color3.new(1,1,1)
+header.Font = Enum.Font.GothamBold
+header.TextScaled = true
+header.BorderSizePixel = 0
+header.Active = true
+Instance.new("UICorner", header).CornerRadius = UDim.new(0,16)
+
+local box = Instance.new("TextBox", frame)
+box.Size = UDim2.fromScale(0.8,0.3)
+box.Position = UDim2.fromScale(0.1,0.45)
+box.Text = "0"
+box.ClearTextOnFocus = false
+box.BackgroundColor3 = Color3.fromRGB(40,40,40)
+box.TextColor3 = Color3.new(1,1,1)
+box.Font = Enum.Font.Gotham
+box.TextScaled = true
+Instance.new("UICorner", box)
+
+local limit = Instance.new("TextLabel", frame)
+limit.Size = UDim2.fromScale(1,0.15)
+limit.Position = UDim2.fromScale(0,0.78)
+limit.BackgroundTransparency = 1
+limit.Text = "0 - 250"
+limit.TextColor3 = Color3.fromRGB(180,180,180)
+limit.Font = Enum.Font.Gotham
+limit.TextScaled = true
+
+box.Focused:Connect(function()
+	UI_FOCUSED = true
+end)
+
+box.FocusLost:Connect(function()
+	UI_FOCUSED = false
+	local n = tonumber(box.Text)
+	if n then
+		POV = math.clamp(math.floor(n), 0, MAX_EFFECT_POV)
+		box.Text = tostring(POV)
+		ApplyFOV()
+	else
+		box.Text = tostring(POV)
+	end
+end)
+
+header.InputBegan:Connect(function(input)
+	if DRAGGING then return end
+	if input.UserInputType == Enum.UserInputType.Touch
+	or input.UserInputType == Enum.UserInputType.MouseButton1 then
+		DRAGGING = true
+		UI_FOCUSED = true
+		ACTIVE_INPUT = input
+		local startPos = frame.Position
+		local startInput = input.Position
+
+		local conn
+		conn = UIS.InputChanged:Connect(function(i)
+			if i ~= ACTIVE_INPUT then return end
+			local delta = i.Position - startInput
+			frame.Position = UDim2.fromScale(
+				startPos.X.Scale + delta.X / camera.ViewportSize.X,
+				startPos.Y.Scale + delta.Y / camera.ViewportSize.Y
+			)
+		end)
+
+		UIS.InputEnded:Wait()
+		if conn then conn:Disconnect() end
+		DRAGGING = false
+		UI_FOCUSED = false
+		ACTIVE_INPUT = nil
+	end
+end)
+
+local mainStroke = Instance.new("UIStroke", frame)
+mainStroke.Thickness = 2
+mainStroke.LineJoinMode = Enum.LineJoinMode.Round
+
+local glowStroke = Instance.new("UIStroke", frame)
+glowStroke.Thickness = 6
+glowStroke.LineJoinMode = Enum.LineJoinMode.Round
+glowStroke.Transparency = 0.75
+
+local hue = 0
+RunService.RenderStepped:Connect(function(dt)
+	hue = (hue + dt * 0.5) % 1
+	mainStroke.Color = Color3.fromHSV(hue,1,1)
+	glowStroke.Color = Color3.fromHSV(hue,0.9,1)
+end)
+
+ApplyFOV()
